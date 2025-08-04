@@ -1,53 +1,64 @@
+# from flask import Flask, render_template, request, jsonify
+# import google.generativeai as genai
+
+# app = Flask(__name__)
+
+# # Configure Gemini API
+# GENAI_API_KEY = "AIzaSyB7WcazcUnjOPRsyhL-_y6xNjeZnfHxAFI"  # Replace with your API Key
+# genai.configure(api_key=GENAI_API_KEY)
+
+# @app.route('/')
+# def home():
+#     return render_template("vyshu.html")
+
+
+import os
+import google.generativeai as genai
 from flask import Flask, request, jsonify
 from flask_cors import CORS
-import psycopg2
-from model import categorize_item
+from dotenv import load_dotenv
+
+# Load API key from .env file
+load_dotenv()
 
 app = Flask(__name__)
-CORS(app)
+CORS(app, resources={r"/review": {"origins": "*"}})  # Enable CORS only for /review
+# Configure Gemini AI with API key
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+genai.configure(api_key=GEMINI_API_KEY)
+print("Loaded API Key:", os.getenv("GEMINI_API_KEY"))  # Debugging
 
-conn = psycopg2.connect(database="inventory_db", user="postgres", password="your_password", host="localhost", port="5432")
-cur = conn.cursor()
+@app.route('/review', methods=['POST'])
+def review_code():
+    try:
+        data = request.json
+        user_code = data.get("code", "")
+        print(f"Received code: {user_code}")  # Logs received code for debugging
 
-@app.route('/items', methods=['GET'])
-def get_items():
-    cur.execute("SELECT * FROM items")
-    rows = cur.fetchall()
-    items = [{"id": r[0], "item_name": r[1], "description": r[2], "category": r[3], "quantity": r[4], "price": str(r[5])} for r in rows]
-    return jsonify(items)
+        if not user_code:
+            print("No code provided")  # Log if no code is provided
+            return jsonify({"error": "No code provided"}), 400
 
-@app.route('/items/<int:item_id>', methods=['GET'])
-def get_item(item_id):
-    cur.execute("SELECT * FROM items WHERE id = %s", (item_id,))
-    r = cur.fetchone()
-    if r:
-        item = {"id": r[0], "item_name": r[1], "description": r[2], "category": r[3], "quantity": r[4], "price": str(r[5])}
-        return jsonify(item)
-    return jsonify({"error": "Item not found"}), 404
+        # Send request to Gemini API
+        print("Sending request to Gemini API...")
+        model = genai.GenerativeModel("gemini-1.5-pro-latest")
+        prompt = f"Review the following Python code and suggest improvements:\n\n{user_code}"
+        response = model.generate_content(prompt)
+        
+        if hasattr(response, 'text'):
+            ai_suggestions = response.text
 
-@app.route('/items', methods=['POST'])
-def add_item():
-    data = request.json
-    category = categorize_item(data['description'])
-    cur.execute("INSERT INTO items (item_name, description, category, quantity, price) VALUES (%s, %s, %s, %s, %s) RETURNING id",
-                (data['item_name'], data['description'], category, data['quantity'], data['price']))
-    conn.commit()
-    return jsonify({"message": "Item added"}), 201
+        else:
+            ai_suggestions = "No suggestions available."
 
-@app.route('/items/<int:item_id>', methods=['PUT'])
-def update_item(item_id):
-    data = request.json
-    category = categorize_item(data['description'])
-    cur.execute("UPDATE items SET item_name=%s, description=%s, category=%s, quantity=%s, price=%s WHERE id=%s",
-                (data['item_name'], data['description'], category, data['quantity'], data['price'], item_id))
-    conn.commit()
-    return jsonify({"message": "Item updated"})
 
-@app.route('/items/<int:item_id>', methods=['DELETE'])
-def delete_item(item_id):
-    cur.execute("DELETE FROM items WHERE id = %s", (item_id,))
-    conn.commit()
-    return jsonify({"message": "Item deleted"})
+        return jsonify({"suggestions": ai_suggestions})
+
+    except Exception as e:
+        print(f"Error: {str(e)}")  # Log any exceptions
+        return jsonify({"error": str(e)})
+
+
 
 if __name__ == '__main__':
     app.run(debug=True)
