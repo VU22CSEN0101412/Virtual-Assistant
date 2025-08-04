@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Inventory Management</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <h1>Electronic Inventory</h1>
+    <form id="itemForm">
+        <input type="text" id="item_name" placeholder="Item Name" required>
+        <input type="text" id="description" placeholder="Description" required>
+        <input type="number" id="quantity" placeholder="Quantity" required>
+        <input type="number" step="0.01" id="price" placeholder="Price" required>
+        <button type="submit">Add Item</button>
+    </form>
+    <table id="itemTable">
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Description</th>
+                <th>Category</th>
+                <th>Quantity</th>
+                <th>Price</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+    <script>
+        const apiUrl = "http://127.0.0.1:5000/items";
+
+        async function fetchItems() {
+            const res = await fetch(apiUrl);
+            const items = await res.json();
+            const tbody = document.querySelector("#itemTable tbody");
+            tbody.innerHTML = "";
+            items.forEach(item => {
+                const row = document.createElement("tr");
+                row.innerHTML = `
+                    <td>${item.item_name}</td>
+                    <td>${item.description}</td>
+                    <td>${item.category}</td>
+                    <td>${item.quantity}</td>
+                    <td>${item.price}</td>
+                    <td><button onclick="deleteItem(${item.id})">Delete</button></td>
+                `;
+                tbody.appendChild(row);
+            });
+        }
+
+        document.getElementById("itemForm").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const data = {
+                item_name: document.getElementById("item_name").value,
+                description: document.getElementById("description").value,
+                quantity: parseInt(document.getElementById("quantity").value),
+                price: parseFloat(document.getElementById("price").value)
+            };
+            await fetch(apiUrl, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(data)
+            });
+            fetchItems();
+        });
+
+        async function deleteItem(id) {
+            await fetch(`${apiUrl}/${id}`, { method: "DELETE" });
+            fetchItems();
+        }
+
+        fetchItems();
+    </script>
+</body>
+</html>
